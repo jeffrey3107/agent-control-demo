@@ -1,0 +1,2 @@
+google_client_id         = "REPLACE.apps.googleusercontent.com"
+google_client_secret_arn = "arn:aws:secretsmanager:us-east-1:REPLACE:secret:agent-control-demo/google-REPLACE"

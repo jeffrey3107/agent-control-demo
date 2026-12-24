@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent control demo</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d9dde3, #343a42); --soft: light-dark(#f4f6f8, #1d2126);
+    --bg: light-dark(#fff, #14171a); --text: light-dark(#1a1f26, #e8ebee); --muted: light-dark(#5b6570, #9aa5b1);
+    --accent: light-dark(#1f5fae, #7db3f2); --on-accent: light-dark(#fff, #10151b); --bad: light-dark(#a92b2b, #f09a9a); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 17px; margin: 0; flex: 1; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--line); background: none;
+    color: inherit; cursor: pointer; }
+  button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+  #chat { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+  #log { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  #log > div { max-width: 65ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .you { align-self: flex-end; background: var(--soft); padding: 8px 14px; border-radius: 10px; }
+  #log button { margin-top: 10px; }
+  .error { color: var(--bad); }
+  form { display: flex; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); }
+  input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: inherit; }
+  aside { border-left: 1px solid var(--line); padding: 20px; overflow-y: auto; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 24px; font-size: 14px; }
+  dt, .muted { color: var(--muted); }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  ol { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr minmax(0, 34%); }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+<header>
+  <h1>Agent control demo</h1>
+  <span id="name" class="muted"></span>
+  <button id="login" class="main" hidden>Sign in</button>
+  <button id="logout" hidden>Sign out</button>
+</header>
+<main>
+  <section id="chat" aria-label="Chat">
+    <div id="log" role="log" aria-live="polite"></div>
+    <form id="form">
+      <input id="message" aria-label="Message" autocomplete="off" maxlength="4000" disabled
+        placeholder="What is on my calendar tomorrow?">
+      <button id="send" class="main" disabled>Send</button>
+    </form>
+  </section>
+  <aside aria-label="Activity">
+    <h2>What the agent used</h2>
+    <dl>
+      <dt>Model</dt><dd id="model"></dd>
+      <dt>Tokens in</dt><dd id="in">0</dd>
+      <dt>Tokens out</dt><dd id="out">0</dd>
+    </dl>
+    <h2>Actions</h2>
+    <ol id="actions"><li class="muted">None yet.</li></ol>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const total = { in: 0, out: 0 };
+let signedIn = false, acted = false;
+
+function say(text, kind = "") {
+  const line = document.createElement("div");
+  line.className = kind;
+  line.textContent = text;
+  $("log").append(line);
+  line.scrollIntoView({ block: "end" });
+  return line;
+}
+function busy(on) { $("send").disabled = $("message").disabled = on || !signedIn; if (!on) $("message").focus(); }
+function button(parent, label, action) {
+  const b = document.createElement("button");
+  b.className = "main"; b.textContent = label; b.onclick = action;
+  parent.append(document.createElement("br"), b);
+}
+function show(actions) {
+  if (actions.length && !acted) { $("actions").replaceChildren(); acted = true; }
+  for (const a of actions) {
+    const item = document.createElement("li"), detail = document.createElement("div");
+    item.textContent = `${a.tool.split("___").pop().replaceAll("_", " ")}: ${a.ok ? "done" : "failed"}, ${a.ms} ms`;
+    if (!a.ok) item.className = "error";
+    detail.className = "muted";
+    detail.textContent = a.input.summary || [a.input.timeMin, a.input.timeMax].filter(Boolean).join(" to ");
+    item.append(detail);
+    $("actions").prepend(item);
+  }
+}
+async function ask(text) {
+  say(text, "you");
+  const waiting = say("Working…", "muted");
+  busy(true);
+  try {
+    const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+    const data = await response.json();
+    waiting.remove();
+    if (data.connect_url) {
+      const line = say("To do that, I need your approval to use your Google Calendar.");
+      button(line, "Connect Google Calendar", () => {
+        sessionStorage.setItem("retry", text);
+        location.assign(data.connect_url);
+      });
+    } else if (data.error) {
+      const line = say(data.error, "error");
+      if (data.sign_in) button(line, "Sign in again", () => {
+        sessionStorage.setItem("retry", text);
+        location.assign("/auth/login");
+      });
+    } else {
+      say(data.reply);
+      show(data.actions);
+      $("in").textContent = (total.in += data.tokens.input).toLocaleString();
+      $("out").textContent = (total.out += data.tokens.output).toLocaleString();
+    }
+  } catch {
+    waiting.remove();
+    say("The chatbot could not be reached. Check that it is still running.", "error");
+  }
+  busy(false);
+}
+$("form").onsubmit = event => {
+  event.preventDefault();
+  const text = $("message").value.trim();
+  if (text) { $("message").value = ""; ask(text); }
+};
+$("login").onclick = () => location.assign("/auth/login");
+$("logout").onclick = async () => {
+  sessionStorage.removeItem("retry");
+  location.assign((await (await fetch("/auth/logout", { method: "POST" })).json()).url);
+};
+(async () => {
+  const me = await (await fetch("/api/me")).json();
+  const notice = new URLSearchParams(location.search).get("notice");
+  history.replaceState(null, "", "/");
+  signedIn = !!me.name;
+  $("model").textContent = me.model;
+  $("name").textContent = me.name || "";
+  $("login").hidden = signedIn;
+  $("logout").hidden = !signedIn;
+  if (notice === "connected") say("Google Calendar is connected.", "muted");
+  if (notice === "connect_failed") say("Google Calendar was not connected. Ask again to get a new link.", "error");
+  if (notice === "signin_failed") say("Sign-in did not finish. Try again.", "error");
+  if (!signedIn) { say("Sign in to use your calendar."); return; }
+  busy(false);
+  // Pick up the question that was waiting, but not after a failed approval.
+  const retry = sessionStorage.getItem("retry");
+  sessionStorage.removeItem("retry");
+  if (retry && notice !== "connect_failed") ask(retry);
+})();
+</script>
+</html>
