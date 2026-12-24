@@ -46,9 +46,15 @@ def _message(response: httpx.Response, request_id: int) -> dict:
 
 
 class Gateway:
-    def __init__(self, url: str, token: str, http: httpx.AsyncClient):
+    def __init__(self, url: str, token: str, return_url: str, http: httpx.AsyncClient):
         self._url = url if url.rstrip("/").endswith("/mcp") else url.rstrip("/") + "/mcp"
         self._http = http
+        # Bring people back to this app after an approval, not to the portal that Claude users visit.
+        self._meta = {
+            "aws.bedrock-agentcore.gateway/credentialProviderConfiguration": {
+                "oauthCredentialProvider": {"returnUrl": return_url}
+            }
+        }
         self._id = 0
         self._headers = {
             "Authorization": f"Bearer {token}",
@@ -107,6 +113,6 @@ class Gateway:
 
     async def call_tool(self, name: str, arguments: dict) -> tuple[str, bool]:
         """Returns the text of the result, and whether it is an error."""
-        result = await self._call("tools/call", {"name": name, "arguments": arguments})
+        result = await self._call("tools/call", {"name": name, "arguments": arguments, "_meta": self._meta})
         text = "\n".join(c["text"] for c in result.get("content", []) if c.get("type") == "text")
         return text, bool(result.get("isError"))

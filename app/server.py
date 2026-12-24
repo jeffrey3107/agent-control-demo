@@ -173,7 +173,7 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
         stamp = f"{now:%A} {now.isoformat(timespec='minutes')} {body.time_zone}"
 
         conversation = conversations.setdefault(session.user, Conversation())
-        gateway = Gateway(settings.gateway_url, session.token, http)
+        gateway = Gateway(settings.gateway_url, session.token, f"{settings.app_url}/connect/callback", http)
         async with conversation.lock:
             try:
                 turn = await agent.run(

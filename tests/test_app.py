@@ -154,6 +154,9 @@ def test_first_use_asks_for_approval_then_creates_the_event(app, world, monkeypa
     world.script = [create()]
     assert ask(sam).json() == {"connect_url": APPROVE}
     assert world.created == []
+    settings = world.gateway_calls[-1][1]["params"]["_meta"]
+    (settings,) = settings.values()
+    assert settings["oauthCredentialProvider"]["returnUrl"] == f"{URL}/connect/callback"
 
     done = sam.get("/connect/callback", params={"session_id": "urn:good"})
     assert done.headers["location"] == "/?notice=connected"
