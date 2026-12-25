@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
@@ -22,11 +23,13 @@ from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import agent
-from app.config import Settings
+from app.config import MODELS, Settings
 from app.gateway import ConsentRequired, Gateway, GatewayError, SignInExpired
 
 log = logging.getLogger("agent-control-demo")
 PAGE = Path(__file__).parent / "static" / "index.html"
+ADVANCED = "model:advanced"  # The permission an administrator gives in Auth0.
+SCOPE = f"openid profile {ADVANCED}"  # Auth0 leaves out what the person was not given.
 
 
 @dataclass
@@ -37,6 +40,7 @@ class Session:
     token: str
     expires_at: float
     user: str
+    models: list[str]  # Which ones to show. The gateway makes the real decision.
     approval_token: str | None = None  # The exact token that started the Google approval.
 
 
@@ -49,12 +53,19 @@ class Conversation:
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     time_zone: str = Field(max_length=64)
+    model: Literal["standard", "advanced"] = "standard"
+
+
+def model_client(settings: Settings, **options) -> anthropic.AsyncAnthropic:
+    """Reaches Claude through the gateway, which adds the real key. This app has none."""
+    base = settings.gateway_url.rstrip("/").removesuffix("/mcp") + "/inference"
+    return anthropic.AsyncAnthropic(base_url=base, auth_token="replaced-for-each-person", **options)
 
 
 def create_app(settings: Settings, http=None, claude=None, identity=None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     http = http or httpx.AsyncClient()
-    claude = claude or anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+    claude = claude or model_client(settings)
     identity = identity or boto3.client("bedrock-agentcore", region_name=settings.aws_region)
     sessions: dict[str, Session] = {}
     conversations: dict[str, Conversation] = {}
@@ -67,7 +78,7 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
         client_secret=settings.auth0_app_client_secret,
         server_metadata_url=f"https://{settings.auth0_domain}/.well-known/openid-configuration",
         client_kwargs={
-            "scope": "openid profile",
+            "scope": SCOPE,
             "code_challenge_method": "S256",
             "token_endpoint_auth_method": "client_secret_post",
         },
@@ -125,6 +136,7 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
             token=token["access_token"],
             expires_at=token["expires_at"],
             user=user["sub"],
+            models=list(MODELS) if ADVANCED in token.get("scope", SCOPE).split() else ["standard"],
         )
         return RedirectResponse("/")
 
@@ -159,7 +171,10 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
     @app.get("/api/me")
     async def me(request: Request):
         session = current(request)
-        return {"name": session.name if session else None, "model": settings.model}
+        return {
+            "name": session.name if session else None,
+            "models": {name: MODELS[name] for name in session.models} if session else {},
+        }
 
     @app.post("/api/chat")
     async def chat(request: Request, body: ChatRequest):
@@ -177,7 +192,12 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
         async with conversation.lock:
             try:
                 turn = await agent.run(
-                    claude, settings.model, gateway, conversation.history, body.message, stamp
+                    claude.copy(auth_token=session.token),
+                    MODELS[body.model],
+                    gateway,
+                    conversation.history,
+                    body.message,
+                    stamp,
                 )
             except ConsentRequired as needed:
                 session.approval_token = session.token
@@ -186,7 +206,17 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
                 return JSONResponse({"error": "Your sign-in has ended.", "sign_in": True}, 401)
             except GatewayError as error:
                 return JSONResponse({"error": str(error)}, 502)
+            except anthropic.PermissionDeniedError:
+                return JSONResponse(
+                    {"error": f"{MODELS[body.model]} is paused, or your account may not use it."}, 403
+                )
+            except anthropic.RateLimitError:
+                return JSONResponse({"error": "The model is over its usage limit. Try again in a minute."}, 429)
             except anthropic.APIError as error:
+                # The gateway accepted this sign-in a moment ago, so a refusal now means it has just run out,
+                # or the stored Claude key is wrong. Signing in again would not fix the key.
+                if isinstance(error, anthropic.AuthenticationError) and not current(request):
+                    return JSONResponse({"error": "Your sign-in has ended.", "sign_in": True}, 401)
                 log.warning("Model call failed: %s", type(error).__name__)
                 return JSONResponse({"error": "The model could not answer. Try again."}, 502)
         return {

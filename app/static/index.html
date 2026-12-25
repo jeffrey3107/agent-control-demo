@@ -29,6 +29,8 @@
   form { display: flex; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); }
   input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px;
     background: var(--bg); color: inherit; }
+  select { font: inherit; max-width: 100%; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: inherit; }
   aside { border-left: 1px solid var(--line); padding: 20px; overflow-y: auto; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 24px; font-size: 14px; }
   dt, .muted { color: var(--muted); }
@@ -58,7 +60,7 @@
   <aside aria-label="Activity">
     <h2>What the agent used</h2>
     <dl>
-      <dt>Model</dt><dd id="model"></dd>
+      <dt>Model</dt><dd><select id="model" aria-label="Model" disabled></select></dd>
       <dt>Tokens in</dt><dd id="in">0</dd>
       <dt>Tokens out</dt><dd id="out">0</dd>
     </dl>
@@ -103,7 +105,8 @@ async function ask(text) {
   busy(true);
   try {
     const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+      body: JSON.stringify({ message: text, model: $("model").value || "standard",
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
     const data = await response.json();
     waiting.remove();
     if (data.connect_url) {
@@ -135,9 +138,10 @@ $("form").onsubmit = event => {
   const text = $("message").value.trim();
   if (text) { $("message").value = ""; ask(text); }
 };
+$("model").onchange = () => sessionStorage.setItem("model", $("model").value);  // Survives signing in again.
 $("login").onclick = () => location.assign("/auth/login");
 $("logout").onclick = async () => {
-  sessionStorage.removeItem("retry");
+  sessionStorage.clear();
   location.assign((await (await fetch("/auth/logout", { method: "POST" })).json()).url);
 };
 (async () => {
@@ -145,7 +149,10 @@ $("logout").onclick = async () => {
   const notice = new URLSearchParams(location.search).get("notice");
   history.replaceState(null, "", "/");
   signedIn = !!me.name;
-  $("model").textContent = me.model;
+  for (const [name, id] of Object.entries(me.models)) $("model").add(new Option(id, name));
+  const chosen = sessionStorage.getItem("model");
+  $("model").value = me.models[chosen] ? chosen : "standard";
+  $("model").disabled = $("model").length < 2;
   $("name").textContent = me.name || "";
   $("login").hidden = signedIn;
   $("logout").hidden = !signedIn;

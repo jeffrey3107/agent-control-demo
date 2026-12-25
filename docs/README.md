@@ -8,7 +8,7 @@ Version 1.3, December 25, 2026. Draft for review.
 | Presentation, 14 slides with speaker notes | [PDF](presentation/Agent-Control-Demo-Presentation.pdf) | [PowerPoint](presentation/Agent-Control-Demo-Presentation.pptx) |
 | Workplan, 8 tabs | | [Excel](workplan/Agent-Control-Demo-Workplan.xlsx) |
 
-Next step, awaiting approval: [control over AI models](design/model-control.md).
+Being built: [control over AI models](design/model-control.md).
 
 Account numbers, addresses and client IDs are left out of these documents on purpose.
 

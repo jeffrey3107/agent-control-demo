@@ -41,8 +41,7 @@ jobs:
             --env APP_URL=http://localhost:8100 --env AWS_REGION=us-east-1 \
             --env GATEWAY_URL=https://gateway.example/mcp --env AUTH0_DOMAIN=auth0.example \
             --env AUTH0_APP_CLIENT_ID=example --env AUTH0_APP_CLIENT_SECRET=example \
-            --env AUTH0_AUDIENCE=https://example/gateway --env AUTH0_CONNECTION=example \
-            --env ANTHROPIC_API_KEY=example "$IMAGE"
+            --env AUTH0_AUDIENCE=https://example/gateway --env AUTH0_CONNECTION=example "$IMAGE"
           curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:8100/ > page.html
           grep -qi "<html" page.html
           test "$(docker exec chatbot id -u)" = 10001

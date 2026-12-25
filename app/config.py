@@ -5,6 +5,10 @@ from dataclasses import dataclass, fields
 
 from dotenv import load_dotenv
 
+# What people may choose. The gateway decides who may use each, by the rules in aws-terraform, which
+# names the same two models.
+MODELS = {"standard": "claude-sonnet-5-6", "advanced": "claude-opus-5-6"}
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -16,8 +20,6 @@ class Settings:
     auth0_app_client_secret: str
     auth0_audience: str
     auth0_connection: str
-    anthropic_api_key: str
-    model: str = "claude-opus-5-6"
 
 
 def load() -> Settings:
@@ -25,7 +27,6 @@ def load() -> Settings:
     load_dotenv(".env.demo")
     names = [f.name for f in fields(Settings)]
     values = {n: os.environ.get(n.upper(), "").strip() for n in names}
-    values["model"] = values["model"] or Settings.model
     missing = [n.upper() for n in names if not values[n]]
     if missing:
         raise SystemExit("Missing settings: " + ", ".join(missing) + ". See README.md.")

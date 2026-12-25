@@ -4,7 +4,6 @@ import json
 import time
 from urllib.parse import parse_qs, urlsplit
 
-import anthropic
 import httpx
 import httpx2
 import pytest
@@ -13,7 +12,7 @@ from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.server import create_app
+from app.server import create_app, model_client
 
 URL = "http://localhost:8100"
 APPROVE = "https://bedrock-agentcore.us-east-1.amazonaws.com/identities/oauth2/authorize?request_uri=abc"
@@ -26,7 +25,6 @@ SETTINGS = Settings(
     auth0_app_client_secret="test-value",
     auth0_audience="https://agent-control-demo/gateway",
     auth0_connection="demo-users",
-    anthropic_api_key="test-value",
 )
 EVENT = {"summary": "Budget review", "start": {"dateTime": "2027-01-15T14:00:00-05:00"}}
 
@@ -39,6 +37,7 @@ class World:
         self.approve_url = APPROVE
         self.gateway_calls = []
         self.model_calls = []
+        self.model_requests = []
         self.completed = []
         self.created = []
         self.script = []
@@ -73,6 +72,7 @@ class World:
 
     def model(self, request):
         self.model_calls.append(json.loads(request.content))
+        self.model_requests.append(request)
         step = self.script.pop(0)
         if isinstance(step, int):
             return httpx2.Response(
@@ -116,8 +116,8 @@ def world():
 
 @pytest.fixture
 def app(world):
-    claude = anthropic.AsyncAnthropic(
-        api_key="test-value",
+    claude = model_client(
+        SETTINGS,
         max_retries=0,
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(world.model)),
     )
@@ -129,11 +129,12 @@ def browser(app):
     return TestClient(app, base_url=URL, headers={"origin": URL}, follow_redirects=False)
 
 
-def sign_in(app, monkeypatch, who="sam", token=None, expires=600):
+def sign_in(app, monkeypatch, who="sam", token=None, expires=600, scope="openid profile"):
     async def fake(self, request, **kwargs):
         return {
             "access_token": token or f"{who}-token",
             "expires_at": time.time() + expires,
+            "scope": scope,
             "userinfo": {"sub": who, "name": who.title()},
         }
 
@@ -143,8 +144,8 @@ def sign_in(app, monkeypatch, who="sam", token=None, expires=600):
     return client
 
 
-def ask(client, text="Book a budget review"):
-    return client.post("/api/chat", json={"message": text, "time_zone": "America/New_York"})
+def ask(client, text="Book a budget review", **more):
+    return client.post("/api/chat", json={"message": text, "time_zone": "America/New_York", **more})
 
 
 def test_first_use_asks_for_approval_then_creates_the_event(app, world, monkeypatch):
@@ -285,6 +286,7 @@ def test_sign_in_asks_auth0_for_a_gateway_token(app, monkeypatch):
     query = parse_qs(urlsplit(browser(app).get("/auth/login").headers["location"]).query)
     assert query["audience"] == [SETTINGS.auth0_audience]
     assert query["connection"] == ["demo-users"]
+    assert "model:advanced" in query["scope"][0].split()
     assert query["code_challenge_method"] == ["S256"] and query["state"]
 
 
@@ -327,3 +329,48 @@ def test_a_chat_survives_booking_being_resumed(app, world, monkeypatch):
     resumed = json.dumps(world.model_calls[2]["messages"])
     assert "tied-to-the-old-tools" not in resumed
     assert "Booking is paused." in resumed and "tool_result" in resumed
+
+
+def test_model_calls_go_through_the_gateway_as_the_person_with_no_key(app, world, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "an-old-key-left-on-the-laptop")
+    world.script = [says("Hi."), says("Hi.")]
+    for who in ("sam", "priya"):
+        ask(sign_in(app, monkeypatch, who))
+    for request, who in zip(world.model_requests, ("sam", "priya"), strict=True):
+        assert str(request.url) == "https://gw.example.com/inference/v1/messages"
+        assert request.headers["authorization"] == f"Bearer {who}-token"
+        assert "x-api-key" not in request.headers
+    assert model_client(SETTINGS).api_key is None
+
+
+def test_people_are_offered_only_the_models_they_were_given(app, world, monkeypatch):
+    sam = sign_in(app, monkeypatch)
+    assert sam.get("/api/me").json()["models"] == {"standard": "claude-sonnet-5-6"}
+    priya = sign_in(app, monkeypatch, "priya", scope="openid profile model:advanced")
+    assert priya.get("/api/me").json()["models"]["advanced"] == "claude-opus-5-6"
+
+    world.script = [says("One."), says("Two.")]
+    ask(priya)
+    ask(priya, model="advanced")
+    assert [c["model"] for c in world.model_calls] == ["claude-sonnet-5-6", "claude-opus-5-6"]
+    assert ask(priya, model="claude-haiku-5-5").status_code == 422
+
+
+def test_a_refused_model_is_named_and_never_swapped(app, world, monkeypatch):
+    world.script = [403]
+    answer = ask(sign_in(app, monkeypatch), model="advanced")
+    assert answer.status_code == 403 and "claude-opus-5-6 is paused" in answer.json()["error"]
+    assert len(world.model_calls) == 1
+
+
+def test_a_bad_stored_key_does_not_send_people_to_sign_in_again(app, world, monkeypatch):
+    sam = sign_in(app, monkeypatch)
+    world.script = [401]
+    answer = ask(sam)
+    assert answer.status_code == 502 and "sign_in" not in answer.json()
+
+
+def test_too_much_use_is_explained(app, world, monkeypatch):
+    world.script = [429]
+    answer = ask(sign_in(app, monkeypatch))
+    assert answer.status_code == 429 and "usage limit" in answer.json()["error"]

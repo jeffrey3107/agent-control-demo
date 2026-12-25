@@ -6,6 +6,8 @@ Runs with your own AWS sign-in, never the agent's.
     uv run python -m app.killswitch status
     uv run python -m app.killswitch stop everything
     uv run python -m app.killswitch stop booking
+    uv run python -m app.killswitch stop models
+    uv run python -m app.killswitch stop advanced
     uv run python -m app.killswitch resume
 """
 
@@ -26,6 +28,15 @@ RULES = {
     "everything": "forbid(principal, action, resource is AgentCore::Gateway);",
     "booking": (
         'forbid(principal, action == AgentCore::Action::"calendar___create_event", '
+        'resource == AgentCore::Gateway::"{gateway}");'
+    ),
+    "models": (
+        'forbid(principal, action in [AgentCore::Action::"model-standard___POST:/v1/messages", '
+        'AgentCore::Action::"model-advanced___POST:/v1/messages"], '
+        'resource == AgentCore::Gateway::"{gateway}");'
+    ),
+    "advanced": (
+        'forbid(principal, action == AgentCore::Action::"model-advanced___POST:/v1/messages", '
         'resource == AgentCore::Gateway::"{gateway}");'
     ),
 }

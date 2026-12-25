@@ -1,6 +1,9 @@
 # Control over AI models: design
 
-Draft for approval, December 25, 2026. Nothing here has been built.
+Approved December 25, 2026. The connections, rules and chatbot change are built. The per-person usage limit is not, and
+the tests below are not all done. Of the four unknowns, three are settled: AWS names a model call `<target>___POST:/v1/messages`,
+the existing gateway accepts models, and the chatbot does not send people to sign in again when the key is wrong. Tool use
+works, but thinking did not appear in the test, so that part is still open.
 
 ## The problem
 

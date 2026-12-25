@@ -110,3 +110,14 @@ def test_a_stop_aws_never_confirms_is_not_called_done(monkeypatch):
     monkeypatch.setattr(killswitch, "WAIT_SECONDS", 3)
     with pytest.raises(SwitchError, match="did not confirm"):
         KillSwitch(FakeAws(), URL, sleep=lambda s: None).stop("everything")
+
+
+def test_model_stops_leave_the_calendar_alone():
+    aws = FakeAws()
+    switch(aws).stop("advanced")
+    switch(aws).stop("models")
+    advanced, both = (c["definition"]["cedar"]["statement"] for c in aws.created)
+    assert "model-advanced" in advanced and "model-standard" not in advanced
+    assert "model-advanced" in both and "model-standard" in both
+    assert all(ARN in rule and "calendar" not in rule for rule in (advanced, both))
+    assert sorted(switch(aws).resume()) == ["advanced", "models"]

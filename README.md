@@ -4,7 +4,7 @@ A chatbot, and the Claude app, that work in Google Calendar **as the signed-in p
 
 This is step one of a larger demo about controlling AI agents in a company. It proves one thing: a person signs in with Auth0, approves Google Calendar once, and the agent creates an event for them without the chatbot, Claude or the model ever seeing a Google token.
 
-**Status:** the chatbot works end to end. On December 24, 2026, a demo user signed in with Auth0, approved Google Calendar, and the chatbot created a real event through the gateway. The kill switch was then tried with that user signed in: AWS confirmed `stop everything` in about 9 seconds, the chatbot reported that actions were paused, and booking worked again after `resume`. On December 25, `stop booking` was tried the same way: events could still be listed, booking was refused, and the same chat booked after `resume`. The calendar tools were then destroyed in 38 seconds and rebuilt in 66 from aws-terraform, and the next booking worked without a new Google approval. Destroying the base stack has not been tried. The Claude app's sign-in is written but has not been tried.
+**Status:** the chatbot works end to end. On December 24, 2026, a demo user signed in with Auth0, approved Google Calendar, and the chatbot created a real event through the gateway. The kill switch was then tried with that user signed in: AWS confirmed `stop everything` in about 9 seconds, the chatbot reported that actions were paused, and booking worked again after `resume`. On December 25, `stop booking` was tried the same way: events could still be listed, booking was refused, and the same chat booked after `resume`. The calendar tools were then destroyed in 38 seconds and rebuilt in 66 from aws-terraform, and the next booking worked without a new Google approval. Destroying the base stack has not been tried. Later that day a signed-in user without the advanced permission called the models through the gateway: Sonnet answered, and Opus and an unlisted model were refused. The new model stops have been tested only against a fake AWS. The Claude app's sign-in is written but has not been tried.
 
 The architecture document, presentation, workplan and diagrams are in [docs](docs/README.md).
 
@@ -71,15 +71,29 @@ Both sign-ins must be the same Auth0 user. The gateway decides which tools Claud
 
 List events and create events on the person's own calendar. This holds for the chatbot and Claude alike. AWS checks every action against rules before it runs, and refuses anything the rules do not name. The tool definition in [aws-terraform](https://github.com/jeffrey3107/aws-terraform/blob/main/agent-control-demo/tools/calendar.json) has no way to delete, edit or invite people.
 
+## Which model people can use
+
+Model calls go through the same gateway, with the person's own sign-in. The gateway adds the Claude key, so the chatbot has none.
+
+| Model | Who |
+|---|---|
+| Claude Sonnet 5.6 | Everyone signed in |
+| Claude Opus 5.6 | People given the `model:advanced` permission |
+| Any other | Nobody |
+
+To give someone Opus: in Auth0, open User Management, then Users, then the person, then Permissions. Assign `model:advanced` from the `agent-control-demo gateway` API. It takes effect the next time they sign in. After it is removed, a token already issued works for up to 10 minutes.
+
+The chatbot's menu shows only the models a person was given, but the gateway makes the decision. The [design](docs/design/model-control.md) explains why it is built this way.
+
 ## Set up once
 
 1. Follow [the setup in aws-terraform](https://github.com/jeffrey3107/aws-terraform#set-up-once). It covers Google, Auth0, AWS and the first build.
-2. Install [uv](https://docs.astral.sh/uv/), and get an [Anthropic API key](https://platform.claude.com/).
-3. Copy `.env.example` to `.env`, then add the Anthropic key and the chatbot application's client secret from Auth0.
+2. Install [uv](https://docs.astral.sh/uv/).
+3. Copy `.env.example` to `.env`, then add the chatbot application's client secret from Auth0. The Claude key does not go here. It stays in AWS.
 
 ## Run a demo
 
-Build the calendar tools: in [aws-terraform's Actions](https://github.com/jeffrey3107/aws-terraform/actions), choose **Agent control demo** and run it with `demo` and `build`. Then, with both repositories side by side on your computer, copy the settings here. They hold no secrets. Repeat this only if they change.
+Build the calendar tools and models: in [aws-terraform's Actions](https://github.com/jeffrey3107/aws-terraform/actions), choose **Agent control demo** and run it with `demo` and `build`. Then, with both repositories side by side on your computer, copy the settings here. They hold no secrets. Repeat this only if they change.
 
 ```bash
 terraform -chdir=../aws-terraform/agent-control-demo/demo init -backend-config="bucket=STATE_BUCKET" && terraform -chdir=../aws-terraform/agent-control-demo/demo output -raw app_env > .env.demo
@@ -107,14 +121,16 @@ uv run python -m app.killswitch stop everything
 
 | Command | Effect |
 |---|---|
-| `stop everything` | Every agent action is refused |
+| `stop everything` | Every agent action and model call is refused |
 | `stop booking` | Creating events is refused. Listing them still works |
+| `stop models` | Every model call is refused, so the chatbot cannot answer. Calendar rules do not change |
+| `stop advanced` | Opus is refused. Sonnet and the calendar still work |
 | `resume` | Removes every stop |
 | `status` | Shows what is stopped |
 
 It works by adding a "forbid" rule, which beats every rule that allows something. The command reports success only after AWS confirms the rule is active, and prints how long that took. It refuses to run if the gateway is not enforcing rules, rather than claim a stop that would do nothing.
 
-It does not stop the chatbot's model from talking, because the model is not called through the gateway yet. It does not undo events already created, and a request already in progress may finish.
+It does not control the model the Claude app uses, or anyone with their own Claude key. It does not undo events already created, and a request or answer already in progress may finish. The `booking`, `models` and `advanced` stops need the demo stack to be built, because AWS checks that what they name exists.
 
 ## Use it from Claude
 
@@ -144,7 +160,7 @@ Remove the connector in Claude, then run `uv run python -m app.killswitch resume
 
 ## Cost
 
-Nothing here runs by the hour. AgentCore Gateway is charged per call and per rule check, the model per token, and the two stored secrets cost about $0.40 a month each. Check current AWS prices before relying on this.
+Nothing here runs by the hour. AgentCore Gateway is charged per call and per rule check, the model per token, and each stored secret about $0.40 a month. Check current AWS prices before relying on this.
 
 ## Known limits
 
@@ -154,8 +170,9 @@ Nothing here runs by the hour. AgentCore Gateway is charged per call and per rul
 - Destroying the demo does not cancel Google approvals. The person can do that in their Google account.
 - Claude can renew its sign-in for up to a day. Blocking the user in Auth0 stops renewal, but a token already issued works for up to 10 minutes.
 - Anyone who can change the gateway in AWS, or push to `main` in aws-terraform, can remove the kill switch. Stopping them takes separate AWS permissions.
-- There are no per-group rules yet. Every user in the demo database gets both calendar tools.
-- The model is called directly with an API key, not yet through the gateway.
+- There are no per-group calendar rules yet. Every user in the demo database gets both calendar tools.
+- There is no usage limit for each person yet. The Claude workspace's monthly spend limit is the cap.
+- A wrong or expired Claude key shows as "The model could not answer". Check the key in Secrets Manager and the Claude Console.
 - Access to AWS and Auth0 belongs to aws-terraform, and [its limits](https://github.com/jeffrey3107/aws-terraform#known-limits) are listed there. This repository has none.
 
 ## Tests
@@ -166,4 +183,4 @@ uv run pytest
 
 They cover the chatbot and the kill switch command, not Claude's connector or the portal. They run the real app, Claude SDK and gateway code against fake AWS, Auth0 and model servers.
 
-Next steps: the ChatGPT app on the same gateway, Claude and GPT models through the gateway with rules on who may use which, Confluence with a second user, Gmail drafts, and a value report.
+Next steps: the ChatGPT app and GPT models on the same gateway, Confluence with a second user, Gmail drafts, and a value report.
