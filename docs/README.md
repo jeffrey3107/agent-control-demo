@@ -1,14 +1,14 @@
 # Project documents
 
-Version 1.3, December 25, 2026. Draft for review.
+Version 1.4, December 25, 2026. Draft for review.
 
 | Document | Read | Edit |
 |---|---|---|
 | Solution architecture | [PDF](architecture/Agent-Control-Demo-Solution-Architecture.pdf) | [Word](architecture/Agent-Control-Demo-Solution-Architecture.docx) |
-| Presentation, 14 slides with speaker notes | [PDF](presentation/Agent-Control-Demo-Presentation.pdf) | [PowerPoint](presentation/Agent-Control-Demo-Presentation.pptx) |
+| Presentation, 15 slides with speaker notes | [PDF](presentation/Agent-Control-Demo-Presentation.pdf) | [PowerPoint](presentation/Agent-Control-Demo-Presentation.pptx) |
 | Workplan, 8 tabs | | [Excel](workplan/Agent-Control-Demo-Workplan.xlsx) |
 
-Being built: [control over AI models](design/model-control.md).
+Design record, now built and mostly tested: [control over AI models](design/model-control.md).
 
 Account numbers, addresses and client IDs are left out of these documents on purpose.
 

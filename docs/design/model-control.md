@@ -5,7 +5,7 @@ the tests below are not all done. Of the four unknowns, three are settled: AWS n
 the existing gateway accepts models, and the chatbot does not send people to sign in again when the key is wrong. Tool use
 works, but thinking did not appear in the test, so that part is still open.
 
-## The problem
+## The problem, before this change
 
 The gateway controls what the agent can do in the calendar. It does not control the AI model. The chatbot calls
 Claude directly with a key kept on the laptop, so there is no rule for who may use which model, and the kill switch
@@ -140,6 +140,13 @@ If 1 or 2 fails, stop and come back with a new design.
 6. `stop models`, then `stop everything`: both models are refused, and `resume` brings them back.
 7. Steady heavy use is slowed. This needs several minutes of traffic, so agree its cost first.
 8. The laptop has no Claude key, and the chatbot still works.
+
+Results on December 25, 2026:
+
+- **Passed:** 2, 3, 4, 5 and 8.
+- **Partly done:** 1, because Sonnet read the calendar but was not asked to book. 6, because `stop models` and `resume`
+  worked, but `stop everything` was not tried against a direct model call.
+- **Not done:** 7, because the usage limit is not built.
 
 ## Order of work
 
