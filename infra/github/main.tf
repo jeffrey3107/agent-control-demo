@@ -173,6 +173,11 @@ data "aws_iam_policy_document" "github" {
     ]
   }
   statement {
+    sid       = "UseTokenVault" # AWS asks for this when adding a connection, even if the vault exists.
+    actions   = ["bedrock-agentcore:CreateTokenVault"]
+    resources = ["${local.arn}:token-vault/default"]
+  }
+  statement {
     sid       = "CheckGoogleSecret"
     actions   = ["secretsmanager:DescribeSecret", "secretsmanager:GetSecretValue"]
     resources = [local.secrets]
