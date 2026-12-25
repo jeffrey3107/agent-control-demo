@@ -6,6 +6,8 @@ This is step one of a larger demo about controlling AI agents in a company. It p
 
 **Status:** the chatbot works end to end. On December 24, 2026, a demo user signed in with Auth0, approved Google Calendar, and the chatbot created a real event through the gateway. The kill switch was then tried with that user signed in: AWS confirmed `stop everything` in about 9 seconds, the chatbot reported that actions were paused, and booking worked again after `resume`. The Claude app's sign-in is written but has not been tried.
 
+The architecture document, presentation, workplan and diagrams are in [docs](docs/README.md).
+
 ## How the chatbot signs in
 
 ```mermaid
