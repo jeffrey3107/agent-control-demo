@@ -21,6 +21,12 @@ provider "aws" {
   default_tags { tags = { Project = var.name } }
 }
 
+# For the gateway only. Tagging one while creating it needs permission to tag every gateway in the account.
+provider "aws" {
+  alias  = "untagged"
+  region = var.region
+}
+
 provider "awscc" {
   region = var.region
 }
@@ -153,7 +159,8 @@ resource "auth0_client" "portal" {
   jwt_configuration { alg = "RS256" }
 }
 
-# A private user list with public sign-up turned off.
+# The user list. Turn off public sign-up by hand (README.md, step 6): changing it here would need Auth0
+# access to every connection's settings, which in a shared tenant includes other projects'.
 resource "auth0_connection" "users" {
   name     = "${var.name}-users"
   strategy = "auth0"
@@ -161,6 +168,8 @@ resource "auth0_connection" "users" {
     disable_signup         = true
     brute_force_protection = true
   }
+
+  lifecycle { ignore_changes = [options] }
 }
 
 resource "auth0_connection_clients" "users" {
@@ -245,6 +254,8 @@ resource "aws_iam_role_policy" "gateway" {
 }
 
 resource "aws_bedrockagentcore_gateway" "this" {
+  provider = aws.untagged
+
   name          = var.name
   role_arn      = aws_iam_role.gateway.arn
   protocol_type = "MCP"

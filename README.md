@@ -108,6 +108,7 @@ terraform -chdir=infra/base init -backend-config="bucket=STATE_BUCKET" && terraf
 
 **6. Finish the connections.**
 - Add the printed `google_redirect_uri` to the Google OAuth client.
+- In Auth0, open Authentication, then Database, then `agent-control-demo-users`, and turn on **Disable Sign Ups**. Without this, anyone could create an account. Terraform does not check it.
 - In Auth0, create the demo user in the `agent-control-demo-users` database.
 - In Auth0, open each `agent-control-demo` application (chatbot, and claude and portal if you did step 5) and check that this database is the only connection turned on. Otherwise people outside your user list could sign in.
 - Copy `.env.example` to `.env`, then add the Anthropic key and the chatbot application's client secret.
