@@ -308,3 +308,22 @@ def test_when_booking_is_stopped_the_model_is_not_offered_it(app, world, monkeyp
     world.script = [says("Booking is paused.")]
     assert ask(sam).json()["reply"] == "Booking is paused."
     assert [t["name"] for t in world.model_calls[0]["tools"]] == ["calendar___list_events"]
+
+
+def test_a_chat_survives_booking_being_resumed(app, world, monkeypatch):
+    """Claude rejects old thinking once the tool list changes, so finished turns must not keep it."""
+    sam = sign_in(app, monkeypatch)
+    world.approved.add("sam-token")
+    thought = {"type": "thinking", "thinking": "", "signature": "tied-to-the-old-tools"}
+    reason, listing = create("calendar___list_events")
+    world.tools = ["list_events"]
+    world.script = [(reason, [thought, *listing]), ("end_turn", [thought, *says("Booking is paused.")[1]])]
+    ask(sam)
+    assert "tied-to-the-old-tools" in json.dumps(world.model_calls[1])  # Kept while a tool call is open.
+
+    world.tools = ["list_events", "create_event"]
+    world.script = [says("Booked.")]
+    assert ask(sam, "Try again").json()["reply"] == "Booked."
+    resumed = json.dumps(world.model_calls[2]["messages"])
+    assert "tied-to-the-old-tools" not in resumed
+    assert "Booking is paused." in resumed and "tool_result" in resumed

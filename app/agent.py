@@ -56,6 +56,17 @@ async def run(
     return turn
 
 
+def _without_thinking(messages: list) -> list:
+    """Claude ties its thinking to the exact tool list, and a stop or resume changes that list.
+    Sending old thinking back would then be rejected, so finished turns keep only words and tool calls."""
+    return [
+        {**m, "content": [b for b in m["content"] if b.type not in ("thinking", "redacted_thinking")]}
+        if m["role"] == "assistant"
+        else m
+        for m in messages
+    ]
+
+
 async def _loop(client, model, gateway, history, messages, tools, turn) -> None:
     for _ in range(MAX_STEPS):
         response = await client.messages.create(
@@ -79,7 +90,8 @@ async def _loop(client, model, gateway, history, messages, tools, turn) -> None:
             if response.stop_reason == "max_tokens":
                 turn.reply += "\n\n(This answer was cut short.)"
                 return
-            history[:] = messages
+            if turn.reply:
+                history[:] = _without_thinking(messages)
             return
 
         results = []
