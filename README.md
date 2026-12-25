@@ -4,7 +4,7 @@ A chatbot, and the Claude app, that work in Google Calendar **as the signed-in p
 
 This is step one of a larger demo about controlling AI agents in a company. It proves one thing: a person signs in with Auth0, approves Google Calendar once, and the agent creates an event for them without the chatbot, Claude or the model ever seeing a Google token.
 
-**Status:** the chatbot works end to end. On December 24, 2026, a demo user signed in with Auth0, approved Google Calendar, and the chatbot created a real event through the gateway. The kill switch was then tried with that user signed in: AWS confirmed `stop everything` in about 9 seconds, the chatbot reported that actions were paused, and booking worked again after `resume`. The Claude app's sign-in is written but has not been tried.
+**Status:** the chatbot works end to end. On December 24, 2026, a demo user signed in with Auth0, approved Google Calendar, and the chatbot created a real event through the gateway. The kill switch was then tried with that user signed in: AWS confirmed `stop everything` in about 9 seconds, the chatbot reported that actions were paused, and booking worked again after `resume`. On December 25, `stop booking` was tried the same way: events could still be listed, booking was refused, and the same chat booked after `resume`. The Claude app's sign-in is written but has not been tried.
 
 The architecture document, presentation, workplan and diagrams are in [docs](docs/README.md).
 
