@@ -1,11 +1,11 @@
 # Project documents
 
-Version 1.0, December 24, 2026. Draft for review.
+Version 1.1, December 24, 2026. Draft for review.
 
 | Document | Read | Edit |
 |---|---|---|
 | Solution architecture | [PDF](architecture/Agent-Control-Demo-Solution-Architecture.pdf) | [Word](architecture/Agent-Control-Demo-Solution-Architecture.docx) |
-| Presentation, 13 slides with speaker notes | [PDF](presentation/Agent-Control-Demo-Presentation.pdf) | [PowerPoint](presentation/Agent-Control-Demo-Presentation.pptx) |
+| Presentation, 14 slides with speaker notes | [PDF](presentation/Agent-Control-Demo-Presentation.pdf) | [PowerPoint](presentation/Agent-Control-Demo-Presentation.pptx) |
 | Workplan, 8 tabs | | [Excel](workplan/Agent-Control-Demo-Workplan.xlsx) |
 
 Account numbers, addresses and client IDs are left out of these documents on purpose.
