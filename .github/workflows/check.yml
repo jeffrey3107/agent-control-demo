@@ -1,0 +1,51 @@
+name: Check
+
+# Tests the chatbot, then builds its image and starts it. It has no access to AWS, Auth0 or Google.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: uv run --frozen ruff check .
+      - run: uv run --frozen pytest -q
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jeffrey3107/aws-images/python-app@cc268fe27eab1731aaea5c9c145ae6f89d45b27f
+        with:
+          tag: agent-control-demo:${{ github.sha }}
+      - name: Start it with made-up settings and open the page
+        env:
+          IMAGE: agent-control-demo:${{ github.sha }}
+        run: |
+          docker run --detach --name chatbot --read-only --publish 127.0.0.1:8100:8100 \
+            --env APP_URL=http://localhost:8100 --env AWS_REGION=us-east-1 \
+            --env GATEWAY_URL=https://gateway.example/mcp --env AUTH0_DOMAIN=auth0.example \
+            --env AUTH0_APP_CLIENT_ID=example --env AUTH0_APP_CLIENT_SECRET=example \
+            --env AUTH0_AUDIENCE=https://example/gateway --env AUTH0_CONNECTION=example \
+            --env ANTHROPIC_API_KEY=example "$IMAGE"
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:8100/ > page.html
+          grep -qi "<html" page.html
+          test "$(docker exec chatbot id -u)" = 10001
+      - name: Show the log if that failed
+        if: failure()
+        run: docker logs chatbot

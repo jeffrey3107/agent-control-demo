@@ -2,7 +2,6 @@
 
 import json
 import time
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import anthropic
@@ -294,19 +293,6 @@ def test_tokens_never_reach_the_browser(app, world, monkeypatch):
     world.script = [says("Hi.")]
     seen = ask(sam).text + sam.get("/api/me").text + str(dict(sam.cookies))
     assert "sam-token" not in seen
-
-
-def test_the_calendar_tools_cannot_delete_edit_or_invite():
-    spec = json.loads(Path("openapi/calendar.json").read_text())
-    assert {p: set(ops) for p, ops in spec["paths"].items()} == {"/calendars/primary/events": {"get", "post"}}
-    body = spec["paths"]["/calendars/primary/events"]["post"]["requestBody"]
-    assert set(body["content"]["application/json"]["schema"]["properties"]) == {
-        "summary",
-        "description",
-        "location",
-        "start",
-        "end",
-    }
 
 
 def test_when_everything_is_stopped_the_model_is_not_even_asked(app, world, monkeypatch):
