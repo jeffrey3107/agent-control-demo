@@ -24,10 +24,11 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import agent
 from app.config import MODELS, Settings
-from app.gateway import ConsentRequired, Gateway, GatewayError, SignInExpired
+from app.gateway import ConsentRequired, Gateway, GatewayError, SignInExpired, token_refused
 
 log = logging.getLogger("agent-control-demo")
 PAGE = Path(__file__).parent / "static" / "index.html"
+EARLY = 90  # Seconds. Ask for a new sign-in this long before the old one ends. See token_refused.
 ADVANCED = "model:advanced"  # The permission an administrator gives in Auth0.
 SCOPE = f"openid profile {ADVANCED}"  # Auth0 leaves out what the person was not given.
 
@@ -104,7 +105,7 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
 
     def current(request: Request) -> Session | None:
         session = sessions.get(request.session.get("sid", ""))
-        return session if session and session.expires_at > time.time() else None
+        return session if session and session.expires_at - EARLY > time.time() else None
 
     @app.get("/")
     async def page():
@@ -206,7 +207,11 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
                 return JSONResponse({"error": "Your sign-in has ended.", "sign_in": True}, 401)
             except GatewayError as error:
                 return JSONResponse({"error": str(error)}, 502)
-            except anthropic.PermissionDeniedError:
+            except anthropic.PermissionDeniedError as error:
+                left = round(session.expires_at - time.time())
+                log.warning("Model refused with %s seconds of sign-in left: %s", left, error.message)
+                if token_refused(error.response) or not current(request):
+                    return JSONResponse({"error": "Your sign-in has ended.", "sign_in": True}, 401)
                 return JSONResponse(
                     {"error": f"{MODELS[body.model]} is paused, or your account may not use it."}, 403
                 )

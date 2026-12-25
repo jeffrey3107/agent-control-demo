@@ -23,6 +23,13 @@ class ConsentRequired(Exception):
         self.url = url
 
 
+def token_refused(response) -> bool:
+    """The gateway can refuse a token up to about a minute before it runs out, and calls that a missing
+    scope. A refusal by a rule looks different, so the two are not confused."""
+    said = response.headers.get("www-authenticate", "") + response.text
+    return response.status_code == 401 or (response.status_code == 403 and "insufficient_scope" in said)
+
+
 def _consent_url(error: dict) -> str:
     items = (error.get("data") or {}).get("elicitations") or []
     url = next((i.get("url", "") for i in items if i.get("mode") == "url"), "")
@@ -69,7 +76,7 @@ class Gateway:
             raise GatewayError(
                 "No answer from the gateway. An action may still have happened, so check before trying again."
             ) from error
-        if response.status_code == 401:
+        if token_refused(response):
             raise SignInExpired
         return response
 

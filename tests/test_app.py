@@ -42,6 +42,7 @@ class World:
         self.created = []
         self.script = []
         self.gateway_status = 200
+        self.gateway_says = ""
         self.stream = False
         self.tools = ["list_events", "create_event"]
 
@@ -50,7 +51,7 @@ class World:
         token = request.headers["authorization"].removeprefix("Bearer ")
         self.gateway_calls.append((token, body))
         if self.gateway_status != 200:
-            return httpx.Response(self.gateway_status)
+            return httpx.Response(self.gateway_status, text=self.gateway_says)
         if "id" not in body:
             return httpx.Response(202)
         answer = {"jsonrpc": "2.0", "id": body["id"]}
@@ -74,6 +75,8 @@ class World:
         self.model_calls.append(json.loads(request.content))
         self.model_requests.append(request)
         step = self.script.pop(0)
+        if isinstance(step, httpx2.Response):
+            return step
         if isinstance(step, int):
             return httpx2.Response(
                 step, json={"type": "error", "error": {"type": "api_error", "message": "x"}}
@@ -374,3 +377,25 @@ def test_too_much_use_is_explained(app, world, monkeypatch):
     world.script = [429]
     answer = ask(sign_in(app, monkeypatch))
     assert answer.status_code == 429 and "usage limit" in answer.json()["error"]
+
+
+EARLY_REFUSAL = 'Bearer error="insufficient_scope"'
+
+
+def test_a_token_refused_early_asks_for_a_new_sign_in(app, world, monkeypatch):
+    """Seen live: the gateway refused a sign-in before its ten minutes were up."""
+    sam = sign_in(app, monkeypatch)
+    refusal = {"type": "error", "error": {"type": "permission_error", "message": "x"}}
+    world.script = [httpx2.Response(403, json=refusal, headers={"www-authenticate": EARLY_REFUSAL})]
+    answer = ask(sam)
+    assert answer.status_code == 401 and answer.json()["sign_in"]
+
+    world.gateway_status, world.gateway_says = 403, "insufficient_scope - The request requires higher privileges."
+    answer = ask(sam)
+    assert answer.status_code == 401 and answer.json()["sign_in"]
+
+
+def test_a_sign_in_about_to_end_is_renewed_before_it_is_used(app, world, monkeypatch):
+    answer = ask(sign_in(app, monkeypatch, expires=60))
+    assert answer.status_code == 401 and answer.json()["sign_in"]
+    assert world.gateway_calls == world.model_calls == []
