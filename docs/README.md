@@ -1,6 +1,6 @@
 # Project documents
 
-Version 1.2, December 25, 2026. Draft for review.
+Version 1.3, December 25, 2026. Draft for review.
 
 | Document | Read | Edit |
 |---|---|---|
