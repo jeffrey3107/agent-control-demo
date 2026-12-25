@@ -56,6 +56,31 @@ resource "aws_bedrockagentcore_gateway_target" "calendar" {
   }
 }
 
+# The only thing the agent may do. Anything not named here is refused.
+resource "aws_bedrockagentcore_policy" "calendar" {
+  name             = "allow_calendar"
+  description      = "Signed-in people may list and create events"
+  policy_engine_id = local.base.policy_engine_id
+  validation_mode  = "IGNORE_ALL_FINDINGS" # AWS may warn that this allows every signed-in user. It should.
+
+  definition {
+    cedar {
+      statement = <<-EOT
+        permit(
+          principal is AgentCore::OAuthUser,
+          action in [
+            AgentCore::Action::"calendar___list_events",
+            AgentCore::Action::"calendar___create_event"
+          ],
+          resource == AgentCore::Gateway::"${local.base.gateway_arn}"
+        );
+      EOT
+    }
+  }
+
+  depends_on = [aws_bedrockagentcore_gateway_target.calendar] # AWS checks that the tools exist.
+}
+
 output "app_env" {
   description = "Settings for the chatbot. No secrets."
   value       = <<-EOT

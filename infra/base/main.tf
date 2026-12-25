@@ -21,7 +21,7 @@ provider "aws" {
   default_tags { tags = { Project = var.name } }
 }
 
-# For the gateway only. Tagging one while creating it needs permission to tag every gateway in the account.
+# For the gateway and its rules. Tagging one while creating it needs permission to tag every one in the account.
 provider "aws" {
   alias  = "untagged"
   region = var.region
@@ -239,6 +239,14 @@ data "aws_iam_policy_document" "gateway" {
     actions   = ["secretsmanager:GetSecretValue"]
     resources = [var.google_client_secret_arn]
   }
+  statement {
+    actions   = ["bedrock-agentcore:GetPolicyEngine"]
+    resources = [aws_bedrockagentcore_policy_engine.this.policy_engine_arn]
+  }
+  statement {
+    actions   = ["bedrock-agentcore:AuthorizeAction", "bedrock-agentcore:PartiallyAuthorizeActions"]
+    resources = [aws_bedrockagentcore_policy_engine.this.policy_engine_arn, "${local.arn}:gateway/${var.name}-*"]
+  }
 }
 
 resource "aws_iam_role" "gateway" {
@@ -251,6 +259,14 @@ resource "aws_iam_role_policy" "gateway" {
   name   = "gateway"
   role   = aws_iam_role.gateway.id
   policy = data.aws_iam_policy_document.gateway.json
+}
+
+# Checks every agent action. With no rules in it, everything is refused. The demo stack adds the rule
+# that allows the calendar tools, and app/killswitch.py adds the ones that stop them.
+resource "aws_bedrockagentcore_policy_engine" "this" {
+  provider    = aws.untagged
+  name        = replace(var.name, "-", "_") # AWS does not allow hyphens here.
+  description = "What the agent may do"
 }
 
 resource "aws_bedrockagentcore_gateway" "this" {
@@ -267,6 +283,11 @@ resource "aws_bedrockagentcore_gateway" "this" {
       discovery_url    = local.discovery_url
       allowed_audience = [auth0_resource_server.gateway.identifier]
     }
+  }
+
+  policy_engine_configuration {
+    arn  = aws_bedrockagentcore_policy_engine.this.policy_engine_arn
+    mode = "ENFORCE"
   }
 
   # Both let the gateway answer "the user must approve access first" with a link. Claude shows such
@@ -424,7 +445,9 @@ output "shared" {
     region              = var.region
     app_url             = var.app_url
     gateway_id          = aws_bedrockagentcore_gateway.this.gateway_id
+    gateway_arn         = aws_bedrockagentcore_gateway.this.gateway_arn
     gateway_url         = aws_bedrockagentcore_gateway.this.gateway_url
+    policy_engine_id    = aws_bedrockagentcore_policy_engine.this.policy_engine_id
     portal_url          = local.portal_url
     google_provider_arn = aws_bedrockagentcore_oauth2_credential_provider.google.credential_provider_arn
     auth0_domain        = var.auth0_domain

@@ -59,7 +59,7 @@ Both sign-ins must be the same Auth0 user. The gateway decides which tools Claud
 
 ## What the agent can do
 
-List events and create events on the person's own calendar. This holds for the chatbot and Claude alike. The tool definition in [openapi/calendar.json](openapi/calendar.json) has no way to delete, edit or invite people.
+List events and create events on the person's own calendar. This holds for the chatbot and Claude alike. AWS checks every action against rules before it runs, and refuses anything the rules do not name. The tool definition in [openapi/calendar.json](openapi/calendar.json) has no way to delete, edit or invite people.
 
 ## Set up once
 
@@ -129,6 +129,25 @@ Open http://localhost:8100. When finished, run the workflow with `demo` and `des
 
 This removes the calendar tools, so neither the chatbot nor Claude can do anything. The gateway address, the portal and the sign-in settings stay, so Claude's connector does not need adding again.
 
+## Kill switch
+
+This stops the agent at the gateway, whichever app it runs in. It uses your own AWS sign-in, not the agent's.
+
+```bash
+uv run python -m app.killswitch stop everything
+```
+
+| Command | Effect |
+|---|---|
+| `stop everything` | Every agent action is refused |
+| `stop booking` | Creating events is refused. Listing them still works |
+| `resume` | Removes every stop |
+| `status` | Shows what is stopped |
+
+It works by adding a "forbid" rule, which beats every rule that allows something. The command reports success only after AWS confirms the rule is active, and prints how long that took. It refuses to run if the gateway is not enforcing rules, rather than claim a stop that would do nothing.
+
+It does not stop the chatbot's model from talking, because the model is not called through the gateway yet. It does not undo events already created, and a request already in progress may finish.
+
 ## Use it from Claude
 
 Do step 5 above and build the demo first. Then, once:
@@ -153,7 +172,7 @@ Then ask Claude what is on your calendar tomorrow. This is set up for Claude on 
 
 ## Remove everything
 
-Remove the connector in Claude. In GitHub, run the workflow with `demo` and `destroy`, then `base` and `destroy`. Then remove GitHub's access from your computer. AWS refuses to delete the state bucket until you empty it. Last, delete the stored secrets and the Auth0 `terraform` application by hand.
+Remove the connector in Claude. Run `uv run python -m app.killswitch resume`, because a stop left in place blocks the removal. In GitHub, run the workflow with `demo` and `destroy`, then `base` and `destroy`. Then remove GitHub's access from your computer. AWS refuses to delete the state bucket until you empty it. Last, delete the stored secrets and the Auth0 `terraform` application by hand.
 
 ```bash
 terraform -chdir=infra/github destroy -var github_repo=VALUE_FROM_STEP_4
@@ -161,7 +180,7 @@ terraform -chdir=infra/github destroy -var github_repo=VALUE_FROM_STEP_4
 
 ## Cost
 
-Nothing here runs by the hour. AgentCore Gateway is charged per call, the model per token, and the two stored secrets cost about $0.40 a month each. Check current AWS prices before relying on this.
+Nothing here runs by the hour. AgentCore Gateway is charged per call and per rule check, the model per token, and the two stored secrets cost about $0.40 a month each. Check current AWS prices before relying on this.
 
 ## Known limits
 
@@ -170,7 +189,8 @@ Nothing here runs by the hour. AgentCore Gateway is charged per call, the model 
 - The gateway address is public and stays up between demos. It refuses calls without a valid Auth0 token, and has no tools while the demo stack is destroyed.
 - Destroying the demo does not cancel Google approvals. The person can do that in their Google account.
 - Claude can renew its sign-in for up to a day. Blocking the user in Auth0 stops renewal, but a token already issued works for up to 10 minutes.
-- The gateway has no per-group rules yet. Every user in the demo database gets both calendar tools.
+- Anyone who can change the gateway in AWS, or push to `main`, can remove the kill switch. Stopping them takes separate AWS permissions.
+- There are no per-group rules yet. Every user in the demo database gets both calendar tools.
 - The model is called directly with an API key, not yet through the gateway.
 - Anyone who can push to the `main` branch can use the workflow's AWS and Auth0 access. Keep the repository private, with no one else able to push.
 - The Auth0 access covers the whole tenant, not only this demo.
@@ -182,6 +202,6 @@ Nothing here runs by the hour. AgentCore Gateway is charged per call, the model 
 uv run pytest
 ```
 
-They cover the chatbot only, not Claude's connector or the portal. They run the real app, Claude SDK and gateway code against fake AWS, Auth0 and model servers.
+They cover the chatbot and the kill switch command, not Claude's connector or the portal. They run the real app, Claude SDK and gateway code against fake AWS, Auth0 and model servers.
 
-Next steps: the ChatGPT app on the same gateway, Claude and GPT models through the gateway with rules on who may use which, Confluence with a second user, Gmail drafts, a kill switch, and a value report.
+Next steps: the ChatGPT app on the same gateway, Claude and GPT models through the gateway with rules on who may use which, Confluence with a second user, Gmail drafts, and a value report.

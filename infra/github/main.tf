@@ -33,6 +33,7 @@ data "aws_caller_identity" "current" {}
 locals {
   account = data.aws_caller_identity.current.account_id
   arn     = "arn:aws:bedrock-agentcore:${var.region}:${local.account}"
+  engine  = "${local.arn}:policy-engine/${replace(var.name, "-", "_")}"
   secrets = "arn:aws:secretsmanager:${var.region}:${local.account}:secret:${var.name}/*"
   role    = "arn:aws:iam::${local.account}:role/${var.name}-gateway"
 }
@@ -105,6 +106,14 @@ data "aws_iam_policy_document" "boundary" {
     ]
   }
   statement {
+    actions = [
+      "bedrock-agentcore:AuthorizeAction",
+      "bedrock-agentcore:GetPolicyEngine",
+      "bedrock-agentcore:PartiallyAuthorizeActions",
+    ]
+    resources = ["${local.arn}:gateway/${var.name}-*", "${local.engine}-*"]
+  }
+  statement {
     actions   = ["secretsmanager:GetSecretValue"]
     resources = [local.secrets]
   }
@@ -127,8 +136,8 @@ data "aws_iam_policy_document" "github" {
     resources = [aws_s3_bucket.state.arn]
   }
   statement {
-    sid       = "CreateGateway" # AWS cannot limit this one by name.
-    actions   = ["bedrock-agentcore:CreateGateway"]
+    sid       = "CreateOnly" # AWS cannot limit these by name.
+    actions   = ["bedrock-agentcore:CreateGateway", "bedrock-agentcore:CreatePolicyEngine"]
     resources = ["*"]
   }
   statement {
@@ -147,6 +156,25 @@ data "aws_iam_policy_document" "github" {
       "bedrock-agentcore:UpdateGateway",
       "bedrock-agentcore:UpdateGatewayTarget",
     ]
+    resources = ["${local.arn}:gateway/${var.name}-*"]
+  }
+  statement {
+    sid = "AgentRules"
+    actions = [
+      "bedrock-agentcore:CreatePolicy",
+      "bedrock-agentcore:DeletePolicy",
+      "bedrock-agentcore:DeletePolicyEngine",
+      "bedrock-agentcore:GetPolicy",
+      "bedrock-agentcore:GetPolicyEngine",
+      "bedrock-agentcore:ListTagsForResource",
+      "bedrock-agentcore:UpdatePolicy",
+      "bedrock-agentcore:UpdatePolicyEngine",
+    ]
+    resources = ["${local.engine}-*"]
+  }
+  statement {
+    sid       = "CheckRulesAgainstGateway" # AWS uses InvokeGateway to look up tool names. Calls still need an Auth0 token.
+    actions   = ["bedrock-agentcore:InvokeGateway", "bedrock-agentcore:ManageResourceScopedPolicy"]
     resources = ["${local.arn}:gateway/${var.name}-*"]
   }
   statement {

@@ -45,6 +45,7 @@ class World:
         self.script = []
         self.gateway_status = 200
         self.stream = False
+        self.tools = ["list_events", "create_event"]
 
     def gateway(self, request):
         body = json.loads(request.content)
@@ -59,9 +60,7 @@ class World:
             answer["result"] = {}
         elif body["method"] == "tools/list":
             tool = {"description": "d", "inputSchema": {"type": "object"}}
-            answer["result"] = {
-                "tools": [{"name": f"calendar___{n}", **tool} for n in ("list_events", "create_event")]
-            }
+            answer["result"] = {"tools": [{"name": f"calendar___{n}", **tool} for n in self.tools]}
         elif token not in self.approved:
             wait = {"mode": "url", "elicitationId": "1", "url": self.approve_url, "message": "Please log in."}
             answer["error"] = {"code": -32042, "message": "More needed.", "data": {"elicitations": [wait]}}
@@ -308,3 +307,18 @@ def test_the_calendar_tools_cannot_delete_edit_or_invite():
         "start",
         "end",
     }
+
+
+def test_when_everything_is_stopped_the_model_is_not_even_asked(app, world, monkeypatch):
+    sam = sign_in(app, monkeypatch)
+    world.tools = []
+    assert "paused by your administrator" in ask(sam).json()["reply"]
+    assert world.model_calls == [] and world.created == []
+
+
+def test_when_booking_is_stopped_the_model_is_not_offered_it(app, world, monkeypatch):
+    sam = sign_in(app, monkeypatch)
+    world.tools = ["list_events"]
+    world.script = [says("Booking is paused.")]
+    assert ask(sam).json()["reply"] == "Booking is paused."
+    assert [t["name"] for t in world.model_calls[0]["tools"]] == ["calendar___list_events"]
