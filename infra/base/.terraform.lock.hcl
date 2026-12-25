@@ -5,6 +5,7 @@ provider "registry.terraform.io/auth0/auth0" {
   version     = "1.66.0"
   constraints = "~> 1.66"
   hashes = [
+    "h1:kPlLDWFsI/JRmE4KA9e04leWy3zJ5cz121TJBfCY634=",
     "h1:zc44xwvinJQ+lTx/DLk1NRq8wTanEcmVkMbj/O7QmKw=",
     "zh:0dfd0abd36813245d870f03cc9c1f632be6b1ff68b426cb7f320937f11e2a8d7",
     "zh:3d7b7b398d90ecb99a9d410c682a84a69369055b8db1baeeff03f5da82fe95e9",
@@ -26,6 +27,7 @@ provider "registry.terraform.io/hashicorp/aws" {
   version     = "6.75.0"
   constraints = "~> 6.75"
   hashes = [
+    "h1:/FPftqWq3R9DtdAAJ4i5E9xT6H8i1VIrvueU4alm0EY=",
     "h1:Pe5Gi5kqiPJT+iyswyufgK/KgH6GMYw4avtaEwERMwU=",
     "zh:116da9e475b3ea531f3bece1554acd8cd0ef3818df67101306be80873d835d7e",
     "zh:1225d42b18586a681f8d87f0c2e5ec20c3af2c2baf6be0460ad8a01dab333563",
@@ -50,6 +52,7 @@ provider "registry.terraform.io/hashicorp/awscc" {
   version     = "1.112.0"
   constraints = "~> 1.112"
   hashes = [
+    "h1:ijM3BOW1jzrHCCh97NicpJtofqkFgJq6WiMjZ4/ENaI=",
     "h1:ncDxZIvtkoSrqg/GaTbNFt8AsTQH+2KrwnNYPHnJw4A=",
     "zh:1d3a44ec00cce989818557d439765ee67c832654173cc70bf579bb102b5724ef",
     "zh:1ebd75857af1be7683ddbd3bf3ce12e9c01a3be3d730f8d6c2769948364c6d4d",
