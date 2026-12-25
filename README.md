@@ -72,31 +72,38 @@ You need Terraform 1.5.7 or later, [uv](https://docs.astral.sh/uv/), an AWS acco
 
 **2. AWS.** In Secrets Manager, in us-east-1, store a new secret of type "Other", with the key `client_secret` and the Google client secret as its value. Name it `agent-control-demo/google`. Doing this by hand keeps the value out of Terraform's state file.
 
-**3. Auth0.** Create a Machine to Machine application for Terraform. Authorize it for the Management API with read, create, update and delete on `clients`, `resource_servers` and `connections`. For the Claude app, add read and update on `tenant_settings`. These permissions cover the whole tenant, so in a shared one, check that the plan in step 4 only adds items, and delete this application when you finish with the demo. Then set its details in your terminal:
+**3. Auth0.** Create a Machine to Machine application for Terraform. Authorize it for the Management API with read, create, update and delete on `clients`, `resource_servers` and `connections`. For the Claude app, add read and update on `tenant_settings`. These permissions cover the whole tenant, so in a shared one, check that the plan in step 4 only adds items, and delete this application when you finish with the demo.
+
+**4. Let GitHub build it.** GitHub runs Terraform, so no AWS key or Auth0 secret is kept on your computer. Push this folder to a **private** repository, then create the one-time AWS access from your own computer. It lets only this repository's `main` branch sign in to AWS, and only change or delete things named `agent-control-demo`.
 
 ```bash
-export AUTH0_DOMAIN=dev-example.us.auth0.com AUTH0_CLIENT_ID=example
+gh api repos/OWNER/agent-control-demo/actions/oidc/customization/sub --jq .sub_claim_prefix
 ```
 
 ```bash
-read -rs AUTH0_CLIENT_SECRET && export AUTH0_CLIENT_SECRET
+terraform -chdir=infra/github init && terraform -chdir=infra/github apply -var github_repo=VALUE_FROM_ABOVE
 ```
 
-**4. Build the base.** Copy `infra/base/terraform.tfvars.example` to `terraform.tfvars` in the same folder and fill it in. Leave the rest commented out. Then:
+In the repository's Settings, under Secrets and variables, then Actions, add:
 
-```bash
-terraform -chdir=infra/base init && terraform -chdir=infra/base apply
-```
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `AUTH0_CLIENT_SECRET` | The `terraform` application's secret |
+| Variable | `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID` | The same application's domain and client ID |
+| Variable | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET_ARN` | From steps 1 and 2 |
+| Variable | `AWS_ROLE_ARN`, `STATE_BUCKET`, `PERMISSIONS_BOUNDARY` | Printed by the command above |
 
-**5. Set up the Claude app (optional).** Skip this in a shared tenant.
+Then open Actions, choose **Infrastructure**, and click **Run workflow** with `base` and `plan`. Read the plan, then run it again with `base` and `build`. A build stops if it would delete anything.
 
-- In `infra/base/terraform.tfvars`, uncomment `claude_connector`, then apply again. This creates the Claude and portal applications and changes the tenant's default audience.
+**5. Set up the Claude app (optional).** Skip this in a shared tenant. GitHub's access does not cover it yet, so run it from your computer with `terraform.tfvars` filled in from the example, and with `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID` and `AUTH0_CLIENT_SECRET` set in your terminal.
+
+- Uncomment `claude_connector`, then run the command below. This creates the Claude and portal applications and changes the tenant's default audience.
 - In Auth0, open the `agent-control-demo portal` application and copy its client secret.
 - In Secrets Manager, store it as in step 2, with the same key `client_secret`. Name it `agent-control-demo/auth0-portal`.
-- In `infra/base/terraform.tfvars`, uncomment `auth0_portal`. Fill in the printed `portal_client_id` and the new secret's ARN. Then apply once more to create the consent portal.
+- Uncomment `auth0_portal`. Fill in the printed `portal_client_id` and the new secret's ARN. Then run the command again to create the consent portal.
 
 ```bash
-terraform -chdir=infra/base apply
+terraform -chdir=infra/base init -backend-config="bucket=STATE_BUCKET" && terraform -chdir=infra/base apply
 ```
 
 **6. Finish the connections.**
@@ -107,23 +114,17 @@ terraform -chdir=infra/base apply
 
 ## Run a demo
 
-```bash
-terraform -chdir=infra/demo init && terraform -chdir=infra/demo apply
-```
+In GitHub, open Actions, choose **Infrastructure**, and run it with `demo` and `build`. Then, on your computer:
 
 ```bash
-terraform -chdir=infra/demo output -raw app_env > .env.demo
+terraform -chdir=infra/demo init -backend-config="bucket=STATE_BUCKET" && terraform -chdir=infra/demo output -raw app_env > .env.demo
 ```
 
 ```bash
 uv run python -m app
 ```
 
-Open http://localhost:8100. When finished:
-
-```bash
-terraform -chdir=infra/demo destroy
-```
+Open http://localhost:8100. When finished, run the workflow with `demo` and `destroy`.
 
 This removes the calendar tools, so neither the chatbot nor Claude can do anything. The gateway address, the portal and the sign-in settings stay, so Claude's connector does not need adding again.
 
@@ -151,10 +152,10 @@ Then ask Claude what is on your calendar tomorrow. This is set up for Claude on 
 
 ## Remove everything
 
-Remove the connector in Claude and destroy the demo, then the base. Last, delete the two secrets by hand.
+Remove the connector in Claude. In GitHub, run the workflow with `demo` and `destroy`, then `base` and `destroy`. Then remove GitHub's access from your computer. AWS refuses to delete the state bucket until you empty it. Last, delete the stored secrets and the Auth0 `terraform` application by hand.
 
 ```bash
-terraform -chdir=infra/base destroy
+terraform -chdir=infra/github destroy -var github_repo=VALUE_FROM_STEP_4
 ```
 
 ## Cost
@@ -170,7 +171,9 @@ Nothing here runs by the hour. AgentCore Gateway is charged per call, the model 
 - Claude can renew its sign-in for up to a day. Blocking the user in Auth0 stops renewal, but a token already issued works for up to 10 minutes.
 - The gateway has no per-group rules yet. Every user in the demo database gets both calendar tools.
 - The model is called directly with an API key, not yet through the gateway.
-- Terraform state is a local file, so keep the `infra/base` folder.
+- Anyone who can push to the `main` branch can use the workflow's AWS and Auth0 access. Keep the repository private, with no one else able to push.
+- The Auth0 access covers the whole tenant, not only this demo.
+- The state of `infra/github` is a local file, so keep that folder.
 
 ## Tests
 

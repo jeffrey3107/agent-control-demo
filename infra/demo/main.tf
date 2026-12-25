@@ -6,11 +6,21 @@ terraform {
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 6.75" }
   }
+
+  backend "s3" { # The bucket name is given to "terraform init".
+    key    = "demo.tfstate"
+    region = "us-east-1"
+  }
+}
+
+variable "state_bucket" {
+  type        = string
+  description = "Where the base stack's state is kept. Printed by infra/github."
 }
 
 data "terraform_remote_state" "base" {
-  backend = "local"
-  config  = { path = "${path.module}/../base/terraform.tfstate" }
+  backend = "s3"
+  config  = { bucket = var.state_bucket, key = "base.tfstate", region = "us-east-1" }
 }
 
 locals {

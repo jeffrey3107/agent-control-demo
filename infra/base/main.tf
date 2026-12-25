@@ -9,6 +9,11 @@ terraform {
     awscc = { source = "hashicorp/awscc", version = "~> 1.112" } # Only for the consent portal.
     auth0 = { source = "auth0/auth0", version = "~> 1.66" }
   }
+
+  backend "s3" { # The bucket name is given to "terraform init".
+    key    = "base.tfstate"
+    region = "us-east-1"
+  }
 }
 
 provider "aws" {
@@ -37,6 +42,11 @@ variable "app_url" {
   type        = string
   default     = "http://localhost:8100"
   description = "Where the chatbot runs."
+}
+
+variable "permissions_boundary" {
+  type        = string
+  description = "Limits what the gateway's role can ever do. Printed by infra/github."
 }
 
 variable "auth0_domain" {
@@ -223,8 +233,9 @@ data "aws_iam_policy_document" "gateway" {
 }
 
 resource "aws_iam_role" "gateway" {
-  name               = "${var.name}-gateway"
-  assume_role_policy = data.aws_iam_policy_document.trust.json
+  name                 = "${var.name}-gateway"
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
+  permissions_boundary = var.permissions_boundary
 }
 
 resource "aws_iam_role_policy" "gateway" {
