@@ -11,3 +11,6 @@ __pycache__/
 !*.tfvars.example
 *.tfplan
 .DS_Store
+
+# Google client secret downloads
+client_secret*.json

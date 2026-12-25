@@ -44,10 +44,16 @@ variable "auth0_domain" {
   description = "For example dev-example.us.auth0.com, with no https://."
 }
 
+variable "claude_connector" {
+  type        = bool
+  default     = false
+  description = "Also set up sign-in for the Claude app. Changes a setting for the whole Auth0 tenant, so only turn it on in a tenant nothing else uses."
+}
+
 variable "auth0_portal" {
   type        = object({ client_id = string, secret_arn = string })
   default     = null
-  description = "The portal's Auth0 application, and the secret holding its {\"client_secret\": \"...\"}. Set after the first apply, which creates the application."
+  description = "The portal's Auth0 application, and the secret holding its {\"client_secret\": \"...\"}. Needs claude_connector. Set after the apply that creates the application."
 }
 
 variable "google_client_id" {
@@ -74,8 +80,9 @@ locals {
 
 # Claude names the gateway in OAuth's "resource" field, which Auth0 ignores in this mode. Without a
 # default audience Auth0 would then issue a token the gateway cannot read. This affects the whole
-# tenant, which is why the tenant must be used for this demo only.
+# tenant, so it happens only when claude_connector is on.
 resource "auth0_tenant" "this" {
+  count                      = var.claude_connector ? 1 : 0
   default_audience           = auth0_resource_server.gateway.identifier
   resource_parameter_profile = "audience"
 }
@@ -86,7 +93,7 @@ resource "auth0_resource_server" "gateway" {
   signing_alg    = "RS256"
   token_lifetime = 600 # Ten minutes, so a stolen token is useful only briefly.
 
-  allow_offline_access                            = true # Only Claude's application may use it, below.
+  allow_offline_access                            = var.claude_connector # Only Claude's application may use it, below.
   skip_consent_for_verifiable_first_party_clients = true
 }
 
@@ -104,6 +111,7 @@ resource "auth0_client" "chatbot" {
 
 # Claude's web, desktop and mobile apps. They renew the ten-minute token themselves, for up to a day.
 resource "auth0_client" "claude" {
+  count           = var.claude_connector ? 1 : 0
   name            = "${var.name} claude"
   app_type        = "regular_web"
   oidc_conformant = true
@@ -124,6 +132,7 @@ resource "auth0_client" "claude" {
 
 # The page where people approve Google.
 resource "auth0_client" "portal" {
+  count           = var.claude_connector ? 1 : 0
   name            = "${var.name} portal"
   app_type        = "regular_web"
   oidc_conformant = true
@@ -146,7 +155,7 @@ resource "auth0_connection" "users" {
 
 resource "auth0_connection_clients" "users" {
   connection_id   = auth0_connection.users.id
-  enabled_clients = [auth0_client.chatbot.id, auth0_client.claude.id, auth0_client.portal.id]
+  enabled_clients = concat([auth0_client.chatbot.id], auth0_client.claude[*].id, auth0_client.portal[*].id)
 }
 
 # ---------- Google ----------
@@ -354,6 +363,13 @@ resource "awscc_bedrockagentcore_consent_portal" "this" {
   sources = [{ type = "agentcore-gateway", identifier = aws_bedrockagentcore_gateway.this.gateway_id }]
 
   depends_on = [aws_iam_role_policy.portal]
+
+  lifecycle {
+    precondition {
+      condition     = var.claude_connector
+      error_message = "auth0_portal needs claude_connector = true."
+    }
+  }
 }
 
 output "google_redirect_uri" {
@@ -362,16 +378,16 @@ output "google_redirect_uri" {
 }
 
 output "portal_client_id" {
-  value       = auth0_client.portal.client_id
-  description = "Goes in auth0_portal in terraform.tfvars."
+  value       = one(auth0_client.portal[*].client_id)
+  description = "Goes in auth0_portal in terraform.tfvars. Empty unless claude_connector is on."
 }
 
 output "claude" {
   description = "For Claude's Add custom connector window. The client secret is in Auth0."
-  value = {
+  value = var.claude_connector ? {
     server_url = aws_bedrockagentcore_gateway.this.gateway_url
-    client_id  = auth0_client.claude.client_id
-  }
+    client_id  = auth0_client.claude[0].client_id
+  } : null
 }
 
 output "portal_url" {

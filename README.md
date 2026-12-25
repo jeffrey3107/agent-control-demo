@@ -63,7 +63,7 @@ List events and create events on the person's own calendar. This holds for the c
 
 ## Set up once
 
-You need Terraform 1.5.7 or later, [uv](https://docs.astral.sh/uv/), an AWS account, an [Anthropic API key](https://platform.claude.com/), and **demo accounts, not work or personal ones**, for Google and Auth0. The Auth0 tenant must be used for nothing else, because this changes a setting that covers the whole tenant.
+You need Terraform 1.5.7 or later, [uv](https://docs.astral.sh/uv/), an AWS account, an [Anthropic API key](https://platform.claude.com/), and **demo accounts, not work or personal ones**, for Google and Auth0. The chatbot can share an Auth0 tenant with other projects: it only adds its own items there. The Claude app cannot, because it needs a setting that covers the whole tenant.
 
 **1. Google.** In a new Google Cloud project:
 - Enable the Google Calendar API.
@@ -72,7 +72,7 @@ You need Terraform 1.5.7 or later, [uv](https://docs.astral.sh/uv/), an AWS acco
 
 **2. AWS.** In Secrets Manager, in us-east-1, store a new secret of type "Other", with the key `client_secret` and the Google client secret as its value. Name it `agent-control-demo/google`. Doing this by hand keeps the value out of Terraform's state file.
 
-**3. Auth0.** In a new tenant, create a Machine to Machine application for Terraform. Authorize it for the Management API with read, create, update and delete on `clients`, `resource_servers` and `connections`, and read and update on `tenant_settings`. Then set its details in your terminal:
+**3. Auth0.** Create a Machine to Machine application for Terraform. Authorize it for the Management API with read, create, update and delete on `clients`, `resource_servers` and `connections`. For the Claude app, add read and update on `tenant_settings`. These permissions cover the whole tenant, so in a shared one, check that the plan in step 4 only adds items, and delete this application when you finish with the demo. Then set its details in your terminal:
 
 ```bash
 export AUTH0_DOMAIN=dev-example.us.auth0.com AUTH0_CLIENT_ID=example
@@ -82,16 +82,18 @@ export AUTH0_DOMAIN=dev-example.us.auth0.com AUTH0_CLIENT_ID=example
 read -rs AUTH0_CLIENT_SECRET && export AUTH0_CLIENT_SECRET
 ```
 
-**4. Build the base.** Copy `infra/base/terraform.tfvars.example` to `terraform.tfvars` in the same folder and fill it in. Leave the `auth0_portal` part commented out. Then:
+**4. Build the base.** Copy `infra/base/terraform.tfvars.example` to `terraform.tfvars` in the same folder and fill it in. Leave the rest commented out. Then:
 
 ```bash
 terraform -chdir=infra/base init && terraform -chdir=infra/base apply
 ```
 
-**5. Turn on the consent portal.** It needs the secret of an application that step 4 created, so it takes a second apply.
+**5. Set up the Claude app (optional).** Skip this in a shared tenant.
+
+- In `infra/base/terraform.tfvars`, uncomment `claude_connector`, then apply again. This creates the Claude and portal applications and changes the tenant's default audience.
 - In Auth0, open the `agent-control-demo portal` application and copy its client secret.
 - In Secrets Manager, store it as in step 2, with the same key `client_secret`. Name it `agent-control-demo/auth0-portal`.
-- In `infra/base/terraform.tfvars`, uncomment `auth0_portal`. Fill in the printed `portal_client_id` and the new secret's ARN.
+- In `infra/base/terraform.tfvars`, uncomment `auth0_portal`. Fill in the printed `portal_client_id` and the new secret's ARN. Then apply once more to create the consent portal.
 
 ```bash
 terraform -chdir=infra/base apply
@@ -100,7 +102,7 @@ terraform -chdir=infra/base apply
 **6. Finish the connections.**
 - Add the printed `google_redirect_uri` to the Google OAuth client.
 - In Auth0, create the demo user in the `agent-control-demo-users` database.
-- In Auth0, open each of the three `agent-control-demo` applications (chatbot, claude, portal) and check that this database is the only connection turned on. Otherwise people outside your user list could sign in.
+- In Auth0, open each `agent-control-demo` application (chatbot, and claude and portal if you did step 5) and check that this database is the only connection turned on. Otherwise people outside your user list could sign in.
 - Copy `.env.example` to `.env`, then add the Anthropic key and the chatbot application's client secret.
 
 ## Run a demo
@@ -127,7 +129,7 @@ This removes the calendar tools, so neither the chatbot nor Claude can do anythi
 
 ## Use it from Claude
 
-Build the demo first. Then, once:
+Do step 5 above and build the demo first. Then, once:
 
 1. Open the `portal_url` printed by the base, sign in as the demo user, and connect Google. A new connection can take five minutes to appear there.
 2. In Claude, open Settings, then Connectors, and add a custom connector. Print its address and client ID with the command below.
