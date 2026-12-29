@@ -206,7 +206,9 @@ def create_app(settings: Settings, http=None, claude=None, identity=None) -> Fas
             except SignInExpired:
                 return JSONResponse({"error": "Your sign-in has ended.", "sign_in": True}, 401)
             except GatewayError as error:
-                return JSONResponse({"error": str(error)}, 502)
+                # Only reached before any action has run, so trying again is safe.
+                log.warning("Gateway call failed: %r", str(error))
+                return JSONResponse({"error": "The gateway could not answer. Try again."}, 502)
             except anthropic.PermissionDeniedError as error:
                 left = round(session.expires_at - time.time())
                 log.warning("Model refused with %s seconds of sign-in left: %s", left, error.message)

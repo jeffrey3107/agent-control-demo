@@ -266,6 +266,15 @@ def test_history_only_ever_grows_and_a_failed_turn_leaves_no_trace(app, world, m
     assert "broken" not in json.dumps(last)
 
 
+def test_the_gateways_own_words_are_logged_and_not_shown(app, world, monkeypatch, caplog):
+    sam = sign_in(app, monkeypatch)
+    refusal = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": "internal detail"}}
+    world.gateway_status, world.gateway_says = 500, json.dumps(refusal)
+    answer = ask(sam)
+    assert answer.status_code == 502 and "Try again" in answer.json()["error"]
+    assert "internal detail" not in answer.text and "internal detail" in caplog.text
+
+
 def test_failure_after_an_action_does_not_invite_a_blind_retry(app, world, monkeypatch):
     world.approved.add("sam-token")
     world.script = [create(), 500]
