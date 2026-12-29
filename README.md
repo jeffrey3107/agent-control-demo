@@ -8,11 +8,11 @@ This is step one of a larger demo about controlling AI agents in a company. It p
 
 The architecture document, presentation, workplan and diagrams are in [docs](docs/README.md).
 
-The project is split over three private repositories:
+The project is split over three repositories. `aws-terraform` is private, because its deployment logs show live account details. Its code and setup steps are in the public copy:
 
 | Repository | What it holds |
 |---|---|
-| [aws-terraform](https://github.com/jeffrey3107/aws-terraform) | Infrastructure, and the only access to AWS |
+| [aws-terraform-public](https://github.com/jeffrey3107/aws-terraform-public) | Infrastructure, without the deployment workflow |
 | [aws-images](https://github.com/jeffrey3107/aws-images) | How container images are built |
 | **agent-control-demo** (this one) | The chatbot, its kill switch, tests and documents |
 
@@ -69,7 +69,7 @@ Both sign-ins must be the same Auth0 user. The gateway decides which tools Claud
 
 ## What the agent can do
 
-List events and create events on the person's own calendar. This holds for the chatbot and Claude alike. AWS checks every action against rules before it runs, and refuses anything the rules do not name. The tool definition in [aws-terraform](https://github.com/jeffrey3107/aws-terraform/blob/main/agent-control-demo/tools/calendar.json) has no way to delete, edit or invite people.
+List events and create events on the person's own calendar. This holds for the chatbot and Claude alike. AWS checks every action against rules before it runs, and refuses anything the rules do not name. The tool definition in [aws-terraform](https://github.com/jeffrey3107/aws-terraform-public/blob/main/agent-control-demo/tools/calendar.json) has no way to delete, edit or invite people.
 
 ## Which model people can use
 
@@ -87,13 +87,13 @@ The chatbot's menu shows only the models a person was given, but the gateway mak
 
 ## Set up once
 
-1. Follow [the setup in aws-terraform](https://github.com/jeffrey3107/aws-terraform#set-up-once). It covers Google, Auth0, AWS and the first build.
+1. Follow [the setup in aws-terraform](https://github.com/jeffrey3107/aws-terraform-public/tree/main/agent-control-demo#set-up-once). It covers Google, Auth0, AWS and the first build.
 2. Install [uv](https://docs.astral.sh/uv/).
 3. Copy `.env.example` to `.env`, then add the chatbot application's client secret from Auth0. The Claude key does not go here. It stays in AWS.
 
 ## Run a demo
 
-Build the calendar tools and models: in [aws-terraform's Actions](https://github.com/jeffrey3107/aws-terraform/actions), choose **Agent control demo** and run it with `demo` and `build`. Then, with both repositories side by side on your computer, copy the settings here. They hold no secrets. Repeat this only if they change.
+Build the calendar tools and models: in the Actions of the private repository you deploy from, choose **Agent control demo** and run it with `demo` and `build`. Then, with both repositories side by side on your computer, copy the settings here. They hold no secrets. Repeat this only if they change.
 
 ```bash
 terraform -chdir=../aws-terraform/agent-control-demo/demo init -backend-config="bucket=STATE_BUCKET" && terraform -chdir=../aws-terraform/agent-control-demo/demo output -raw app_env > .env.demo
@@ -134,7 +134,7 @@ It does not control the model the Claude app uses, or anyone with their own Clau
 
 ## Use it from Claude
 
-Do step 5 of [the setup](https://github.com/jeffrey3107/aws-terraform#set-up-once) and build the demo first. Then, once:
+Do step 5 of [the setup](https://github.com/jeffrey3107/aws-terraform-public/tree/main/agent-control-demo#set-up-once) and build the demo first. Then, once:
 
 1. Open the `portal_url` printed by the base, sign in as the demo user, and connect Google. A new connection can take five minutes to appear there.
 2. In Claude, open Settings, then Connectors, and add a custom connector. Print its address and client ID with the command below.
@@ -156,7 +156,7 @@ Then ask Claude what is on your calendar tomorrow. This is set up for Claude on 
 
 ## Remove everything
 
-Remove the connector in Claude, then run `uv run python -m app.killswitch resume`, because a stop left in place blocks the removal. Then follow [the removal steps in aws-terraform](https://github.com/jeffrey3107/aws-terraform#remove-everything).
+Remove the connector in Claude, then run `uv run python -m app.killswitch resume`, because a stop left in place blocks the removal. Then follow [the removal steps in aws-terraform](https://github.com/jeffrey3107/aws-terraform-public/tree/main/agent-control-demo#remove-everything).
 
 ## Cost
 
@@ -173,7 +173,7 @@ Nothing here runs by the hour. AgentCore Gateway is charged per call and per rul
 - There are no per-group calendar rules yet. Every user in the demo database gets both calendar tools.
 - There is no usage limit for each person yet. The Claude workspace's monthly spend limit is the cap.
 - A wrong or expired Claude key shows as "The model could not answer". Check the key in Secrets Manager and the Claude Console.
-- Access to AWS and Auth0 belongs to aws-terraform, and [its limits](https://github.com/jeffrey3107/aws-terraform#known-limits) are listed there. This repository has none.
+- Access to AWS and Auth0 belongs to aws-terraform, and [its limits](https://github.com/jeffrey3107/aws-terraform-public/tree/main/agent-control-demo#known-limits) are listed there. This repository has none.
 
 ## Tests
 

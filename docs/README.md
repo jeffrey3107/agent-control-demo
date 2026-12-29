@@ -10,6 +10,8 @@ Version 1.6, December 25, 2026. Draft for review.
 
 Design record, now built and mostly tested: [control over AI models](design/model-control.md).
 
+These documents describe the project on that date, when all three repositories were private.
+
 Account numbers, addresses and client IDs are left out of these documents on purpose.
 
 ## Diagrams
